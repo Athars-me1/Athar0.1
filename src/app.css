@@ -1,0 +1,116 @@
+@tailwind base;
+@tailwind components;
+@tailwind utilities;
+
+:root {
+  color-scheme: dark;
+  font-synthesis: none;
+  text-rendering: optimizeLegibility;
+  -webkit-font-smoothing: antialiased;
+}
+
+html,
+body {
+  min-width: 1024px;
+  min-height: 680px;
+  margin: 0;
+  background: #0f1115;
+  color: #f5f7fa;
+  font-family: "Segoe UI Variable", "Segoe UI", Inter, system-ui, sans-serif;
+}
+
+body {
+  overflow-x: hidden;
+  background:
+    radial-gradient(circle at 88% -8%, rgba(124, 92, 255, 0.14), transparent 36rem),
+    radial-gradient(circle at -10% 110%, rgba(46, 204, 113, 0.06), transparent 30rem),
+    #0f1115;
+}
+
+button,
+input,
+select,
+textarea {
+  font: inherit;
+  color: inherit;
+}
+
+button:focus-visible,
+a:focus-visible,
+input:focus-visible,
+select:focus-visible,
+textarea:focus-visible {
+  outline: 2px solid #8d72ff;
+  outline-offset: 2px;
+}
+
+::selection {
+  background: rgba(124, 92, 255, 0.45);
+  color: #ffffff;
+}
+
+::-webkit-scrollbar {
+  width: 11px;
+  height: 11px;
+}
+::-webkit-scrollbar-track {
+  background: #0f1115;
+}
+::-webkit-scrollbar-thumb {
+  border: 3px solid #0f1115;
+  border-radius: 999px;
+  background: #2a3040;
+}
+::-webkit-scrollbar-thumb:hover {
+  background: #697386;
+}
+
+.card {
+  border: 1px solid #2a3040;
+  background:
+    linear-gradient(180deg, rgba(255, 255, 255, 0.02), transparent 40%),
+    #171a21;
+  box-shadow: 0 16px 38px rgba(0, 0, 0, 0.22);
+}
+
+.btn {
+  @apply inline-flex items-center justify-center gap-2 rounded-xl px-4 py-2.5 text-sm font-bold transition disabled:cursor-not-allowed disabled:opacity-50;
+}
+.btn-primary {
+  @apply btn bg-app-primary text-white hover:bg-app-primaryHover;
+}
+.btn-ghost {
+  @apply btn border border-app-border text-app-text hover:bg-app-raised;
+}
+.btn-danger {
+  @apply btn border border-app-danger/40 text-app-danger hover:bg-app-danger/10;
+}
+.field {
+  @apply w-full rounded-xl border border-app-border bg-app-bg px-4 py-3 text-sm text-app-text outline-none transition focus:border-app-primary;
+}
+.eyebrow {
+  @apply mb-2 text-xs font-bold uppercase tracking-[0.22em] text-app-primary;
+}
+.chip {
+  @apply inline-flex items-center gap-1 rounded-full px-2.5 py-1 text-xs font-bold;
+}
+
+@keyframes shimmer {
+  0% { background-position: -600px 0; }
+  100% { background-position: 600px 0; }
+}
+.skeleton {
+  background: linear-gradient(90deg, #171a21 25%, #1f2430 50%, #171a21 75%);
+  background-size: 1200px 100%;
+  animation: shimmer 1.6s linear infinite;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+  }
+}

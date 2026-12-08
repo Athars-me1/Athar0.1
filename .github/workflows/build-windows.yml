@@ -1,0 +1,112 @@
+name: Build ClipForge Studio (Windows)
+
+on:
+  workflow_dispatch:
+  push:
+    branches: [ main, master ]
+
+jobs:
+  build-windows:
+    runs-on: windows-latest
+    timeout-minutes: 45
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+
+      - name: Enable Corepack and pnpm
+        shell: pwsh
+        run: |
+          corepack enable
+          corepack prepare pnpm@10.24.0 --activate
+
+      - name: Setup Python 3.11
+        uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+
+      - name: Setup Rust stable (MSVC)
+        uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: x86_64-pc-windows-msvc
+
+      - name: Cache Cargo and pnpm
+        uses: actions/cache@v4
+        with:
+          path: |
+            ~/.cargo/bin/
+            ~/.cargo/registry/index/
+            ~/.cargo/registry/cache/
+            ~/.cargo/git/db/
+            src-tauri/target/
+          key: ${{ runner.os }}-cargo-${{ hashFiles('src-tauri/Cargo.toml') }}
+          restore-keys: |
+            ${{ runner.os }}-cargo-
+
+      - name: Collect reviewed tools (yt-dlp, ffmpeg, ffprobe)
+        shell: pwsh
+        run: |
+          $ToolDir = "C:\ClipForge\ReviewedTools"
+          New-Item -ItemType Directory -Force -Path $ToolDir | Out-Null
+
+          # 1. Official yt-dlp.exe
+          Invoke-WebRequest -Uri "https://github.com/yt-dlp/yt-dlp/releases/latest/download/yt-dlp.exe" -OutFile "$ToolDir\yt-dlp.exe"
+
+          # 2. Official FFmpeg essentials Windows build (gyan.dev)
+          $FfZip = "$env:TEMP\ffmpeg-release-essentials.zip"
+          Invoke-WebRequest -Uri "https://www.gyan.dev/ffmpeg/builds/ffmpeg-release-essentials.zip" -OutFile $FfZip
+          $FfExtract = "$env:TEMP\ffmpeg-extract"
+          Expand-Archive -Path $FfZip -DestinationPath $FfExtract -Force
+          $BinDir = (Get-ChildItem -Path $FfExtract -Directory | Select-Object -First 1).FullName + "\bin"
+          Copy-Item "$BinDir\ffmpeg.exe" "$ToolDir\ffmpeg.exe" -Force
+          Copy-Item "$BinDir\ffprobe.exe" "$ToolDir\ffprobe.exe" -Force
+
+      - name: Build separator-worker.exe
+        shell: pwsh
+        run: |
+          powershell -ExecutionPolicy Bypass -File .\scripts\package-separator-worker.ps1
+          Copy-Item ".\reviewed-tools\separator-worker.exe" "C:\ClipForge\ReviewedTools\separator-worker.exe" -Force
+
+      - name: Download CPU-friendly vocal ONNX models and pin manifests
+        shell: pwsh
+        run: |
+          $ModelTmp = "$env:TEMP\clipforge-models"
+          New-Item -ItemType Directory -Force -Path $ModelTmp | Out-Null
+          $SafeModel = "$ModelTmp\UVR-MDX-NET-Inst_HQ_3.onnx"
+          $HqModel = "$ModelTmp\Kim_Vocal_2.onnx"
+          Invoke-WebRequest -Uri "https://github.com/TRvlvr/model_repo/releases/download/all_public_uvr_models/UVR-MDX-NET-Inst_HQ_3.onnx" -OutFile $SafeModel
+          Invoke-WebRequest -Uri "https://github.com/TRvlvr/model_repo/releases/download/all_public_uvr_models/Kim_Vocal_2.onnx" -OutFile $HqModel
+
+          powershell -ExecutionPolicy Bypass -File .\scripts\install-vocal-model.ps1 -Profile safe -ModelFile $SafeModel
+          powershell -ExecutionPolicy Bypass -File .\scripts\install-vocal-model.ps1 -Profile balanced -ModelFile $SafeModel
+          powershell -ExecutionPolicy Bypass -File .\scripts\install-vocal-model.ps1 -Profile hq_slow -ModelFile $HqModel
+
+          $YtVer = (& "C:\ClipForge\ReviewedTools\yt-dlp.exe" --version).Trim()
+          $FfLine = (& "C:\ClipForge\ReviewedTools\ffmpeg.exe" -version | Select-Object -First 1)
+          $FfVer = ($FfLine -split ' ')[2].Trim()
+          powershell -ExecutionPolicy Bypass -File .\scripts\create-tool-manifest.ps1 -ToolDirectory "C:\ClipForge\ReviewedTools" -YtDlpVersion $YtVer -FfmpegVersion $FfVer -SeparatorVersion "0.2.0"
+
+      - name: Bootstrap dependencies and generate lockfile
+        shell: pwsh
+        run: |
+          powershell -ExecutionPolicy Bypass -File .\scripts\bootstrap.ps1 -SkipRustCheck
+
+      - name: Build Windows NSIS installer and Portable ZIP
+        shell: pwsh
+        run: |
+          powershell -ExecutionPolicy Bypass -File .\scripts\build-release.ps1 -ToolDirectory "C:\ClipForge\ReviewedTools" -SkipSigning
+
+      - name: Upload Windows Installer & Portable ZIP
+        uses: actions/upload-artifact@v4
+        with:
+          name: ClipForge-Studio-Windows
+          path: |
+            artifacts/*.exe
+            artifacts/ClipForge-Studio-Portable.zip
+            artifacts/SHA256SUMS.txt
+          if-no-files-found: error

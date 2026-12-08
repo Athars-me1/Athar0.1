@@ -1,0 +1,17 @@
+node_modules/
+build/
+.svelte-kit/
+dist/
+target/
+src-tauri/target/
+src-tauri/binaries/*.exe
+src-tauri/gen/schemas/
+artifacts/
+workers/separator/.venv/
+workers/separator/build/
+workers/separator/dist/
+workers/separator/*.spec
+resources/models/*.onnx
+*.log
+.DS_Store
+Thumbs.db

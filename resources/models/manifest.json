@@ -1,0 +1,27 @@
+{
+  "version": "2026-12-08.v1",
+  "pinned": false,
+  "models": [
+    {
+      "id": "mdx-vocals-light",
+      "filename": "mdx-vocals-light.onnx",
+      "profile": "safe",
+      "sizeBytes": null,
+      "sha256": null
+    },
+    {
+      "id": "mdx-vocals-balanced",
+      "filename": "mdx-vocals-balanced.onnx",
+      "profile": "balanced",
+      "sizeBytes": null,
+      "sha256": null
+    },
+    {
+      "id": "mdx-vocals-hq",
+      "filename": "mdx-vocals-hq.onnx",
+      "profile": "hq_slow",
+      "sizeBytes": null,
+      "sha256": null
+    }
+  ]
+}
