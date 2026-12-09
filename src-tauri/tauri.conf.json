@@ -44,6 +44,7 @@
     ],
     "resources": {
       "../resources/models/manifest.json": "models/manifest.json",
+      "../resources/models/*.onnx": "models/",
       "../resources/tools/manifest.json": "tools/manifest.json"
     },
     "windows": {

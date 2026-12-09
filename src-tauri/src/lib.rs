@@ -500,14 +500,31 @@ fn command_hidden(program: &Path) -> Command {
 
 fn install_resource_manifests(paths: &AppPaths) -> AppResult<()> {
     let tools_manifest = paths.tools_dir.join("manifest.json");
-    if !tools_manifest.exists() {
-        fs::write(&tools_manifest, include_bytes!("../../resources/tools/manifest.json"))
-            .map_err(|e| e.to_string())?;
-    }
+    fs::write(&tools_manifest, include_bytes!("../../resources/tools/manifest.json"))
+        .map_err(|e| e.to_string())?;
     let models_manifest = paths.models_dir.join("manifest.json");
-    if !models_manifest.exists() {
-        fs::write(&models_manifest, include_bytes!("../../resources/models/manifest.json"))
-            .map_err(|e| e.to_string())?;
+    fs::write(&models_manifest, include_bytes!("../../resources/models/manifest.json"))
+        .map_err(|e| e.to_string())?;
+
+    if let Ok(exe) = std::env::current_exe() {
+        if let Some(exe_dir) = exe.parent() {
+            let bundled_models = exe_dir.join("models");
+            if bundled_models.is_dir() {
+                if let Ok(entries) = fs::read_dir(&bundled_models) {
+                    for entry in entries.flatten() {
+                        let src = entry.path();
+                        if src.extension().and_then(|e| e.to_str()) == Some("onnx") {
+                            if let Some(name) = src.file_name() {
+                                let dst = paths.models_dir.join(name);
+                                if !dst.exists() {
+                                    let _ = fs::copy(&src, &dst);
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        }
     }
     Ok(())
 }
@@ -756,14 +773,17 @@ fn database_ok(conn: &Connection) -> bool {
 }
 
 #[tauri::command]
-fn inspect_source(state: State<'_, AppState>, input: SourceInput) -> AppResult<SourcePreview> {
-    match input {
-        SourceInput::Url { url } => inspect_url(state, &url),
-        SourceInput::LocalFile { path } => inspect_local(state, PathBuf::from(path)),
-    }
+async fn inspect_source(state: State<'_, AppState>, input: SourceInput) -> AppResult<SourcePreview> {
+    let app_state = state.inner().clone();
+    tauri::async_runtime::spawn_blocking(move || match input {
+        SourceInput::Url { url } => inspect_url(&app_state, &url),
+        SourceInput::LocalFile { path } => inspect_local(&app_state, PathBuf::from(path)),
+    })
+    .await
+    .map_err(|e| format!("Inspect task failed: {e}"))?
 }
 
-fn inspect_url(state: State<'_, AppState>, supplied_url: &str) -> AppResult<SourcePreview> {
+fn inspect_url(state: &AppState, supplied_url: &str) -> AppResult<SourcePreview> {
     let (canonical, platform) = validate_public_media_url(supplied_url)?;
     let mut title = canonical.clone();
     let mut creator = None;
@@ -774,11 +794,15 @@ fn inspect_url(state: State<'_, AppState>, supplied_url: &str) -> AppResult<Sour
     if let Some(ytdlp) = resolve_tool(&state.paths, "yt-dlp.exe") {
         let output = command_hidden(&ytdlp)
             .args([
+                "-4",
                 "--dump-single-json",
                 "--no-playlist",
                 "--no-warnings",
                 "--no-call-home",
+                "--no-check-formats",
                 "--skip-download",
+                "--socket-timeout",
+                "10",
                 &canonical,
             ])
             .output();
@@ -863,7 +887,7 @@ fn inspect_url(state: State<'_, AppState>, supplied_url: &str) -> AppResult<Sour
     })
 }
 
-fn inspect_local(state: State<'_, AppState>, path: PathBuf) -> AppResult<SourcePreview> {
+fn inspect_local(state: &AppState, path: PathBuf) -> AppResult<SourcePreview> {
     let path = fs::canonicalize(path).map_err(|e| e.to_string())?;
     if !path.is_file() {
         return Err("Selected path is not a file.".into());
@@ -1291,13 +1315,24 @@ fn run_download(app: &AppHandle, state: &AppState, job: &JobRecord) -> AppResult
     let mut command = command_hidden(&ytdlp);
     command
         .args([
+            "-4",
             "--no-playlist",
             "--no-warnings",
             "--no-call-home",
+            "--concurrent-fragments",
+            "4",
+            "--http-chunk-size",
+            "10M",
+            "--retries",
+            "3",
+            "--socket-timeout",
+            "15",
+            "-S",
+            "vcodec:h264,res,acodec:m4a",
             "--merge-output-format",
             "mp4",
             "-f",
-            "bv*+ba/b",
+            "bv*[ext=mp4]+ba[ext=m4a]/bv*+ba/b",
             "-o",
         ])
         .arg(template)
@@ -1564,11 +1599,12 @@ fn run_package(app: &AppHandle, state: &AppState, job: &JobRecord) -> AppResult<
         let mut statement = conn
             .prepare("SELECT asset_type, path FROM assets WHERE source_id = ?1 ORDER BY created_at DESC")
             .map_err(|e| e.to_string())?;
-        statement
+        let rows = statement
             .query_map(params![source_id], |row| Ok((row.get::<_, String>(0)?, row.get::<_, String>(1)?)))
             .map_err(|e| e.to_string())?
             .collect::<Result<Vec<_>, _>>()
-            .map_err(|e| e.to_string())?
+            .map_err(|e| e.to_string())?;
+        rows
     };
 
     for (asset_type, path) in asset_rows {
@@ -2135,7 +2171,8 @@ fn get_repair_health(state: State<'_, AppState>) -> AppResult<RepairHealth> {
 
 fn read_json(path: &Path) -> Option<serde_json::Value> {
     let text = fs::read_to_string(path).ok()?;
-    serde_json::from_str(&text).ok()
+    let clean = text.trim_start_matches('\u{feff}');
+    serde_json::from_str(clean).ok()
 }
 
 fn find_manifest_item(manifest: &serde_json::Value, key: &str, id: &str) -> Option<serde_json::Value> {
