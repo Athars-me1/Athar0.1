@@ -116,6 +116,6 @@ jobs:
           name: ClipForge-Studio-Windows
           path: |
             artifacts/*.exe
-            artifacts/ClipForge-Studio-Portable.zip
+
             artifacts/SHA256SUMS.txt
           if-no-files-found: error
